@@ -3,7 +3,10 @@
 package secureheaders
 
 import (
+	"fmt"
+	"io"
 	"net/http"
+	"os"
 	"strings"
 )
 
@@ -37,6 +40,42 @@ func FromJSON(data []byte) (*SecureHeaders, error) {
 		return nil, err
 	}
 	return &SecureHeaders{cfg: cfg}, nil
+}
+
+// FromFile loads a JSON configuration file (bounded to 1 MiB) and constructs a SecureHeaders,
+// corresponding to PHP's SecureHeaders::fromFile.
+func FromFile(path string) (*SecureHeaders, error) {
+	cfg, err := LoadConfigFile(path)
+	if err != nil {
+		return nil, err
+	}
+	return &SecureHeaders{cfg: cfg}, nil
+}
+
+// LoadConfigFile reads and parses a JSON configuration file bounded to 1 MiB.
+func LoadConfigFile(path string) (Config, error) {
+	file, err := os.Open(path)
+	if err != nil {
+		return Config{}, &Error{Kind: ErrInvalidConfig, Field: "file", Message: "could not open configuration file", Cause: err}
+	}
+	defer file.Close()
+
+	info, err := file.Stat()
+	if err != nil {
+		return Config{}, &Error{Kind: ErrInvalidConfig, Field: "file", Message: "could not stat configuration file", Cause: err}
+	}
+	if !info.Mode().IsRegular() {
+		return Config{}, &Error{Kind: ErrInvalidConfig, Field: "file", Message: "configuration path must be a regular file"}
+	}
+
+	data, err := io.ReadAll(io.LimitReader(file, maxConfigBytes+1))
+	if err != nil {
+		return Config{}, &Error{Kind: ErrInvalidConfig, Field: "file", Message: fmt.Sprintf("could not read configuration file: %v", err), Cause: err}
+	}
+	if len(data) > maxConfigBytes {
+		return Config{}, &Error{Kind: ErrInvalidJSON, Field: "file", Message: "configuration exceeds 1 MiB"}
+	}
+	return ParseConfigJSON(data)
 }
 
 // Config returns a deep copy of the validated configuration held by s.

@@ -50,13 +50,15 @@ func TestRootPackageUsesStdlibOnly(t *testing.T) {
 		t.Fatal("no production Go sources checked")
 	}
 
-	modules := exec.CommandContext(t.Context(), "go", "list", "-m", "all")
-	modules.Env = list.Env
-	data, err = modules.Output()
+	// Adapters share this module. Check dependencies of the root package alone.
+	deps := exec.CommandContext(t.Context(), "go", "list", "-deps", "-f",
+		"{{if not .Standard}}{{.ImportPath}}{{end}}", ".")
+	deps.Env = list.Env
+	data, err = deps.Output()
 	if err != nil {
 		t.Fatal(err)
 	}
 	if got := strings.TrimSpace(string(data)); got != "github.com/bowerbird-si/laravel-go-secure-headers" {
-		t.Errorf("unexpected modules: %s", got)
+		t.Errorf("unexpected non-standard packages: %s", got)
 	}
 }

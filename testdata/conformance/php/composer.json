@@ -1,6 +1,6 @@
 {
-    "name": "bowerbird-si/laravel-go-secure-headers-conformance",
-    "description": "The PHP oracle for laravel-go-secure-headers's conformance fixtures.",
+    "name": "bowerbird-si/laravel-rust-secure-headers-conformance",
+    "description": "The PHP oracle for laravel-rust-secure-headers's conformance fixtures.",
     "type": "project",
     "license": "MIT",
     "require": {
