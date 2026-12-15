@@ -8,7 +8,17 @@ import (
 	"encoding/base64"
 	"slices"
 	"sync"
+
+	"github.com/bowerbird-si/laravel-go-secure-headers/internal/noncehook"
 )
+
+func init() {
+	noncehook.Register = func(generator func() (string, error)) any {
+		return NonceOption(func(store *NonceStore) {
+			store.generator = generator
+		})
+	}
+}
 
 // NonceTarget identifies a source directive for PHP's SecureHeaders::nonce.
 type NonceTarget string
@@ -34,10 +44,8 @@ func WithMaxNonces(limit int) NonceOption {
 	}
 }
 
-// WithNonceGenerator sets a custom generator for testing. Its output must be standard base64.
-// A generator shared across separate request stores must support concurrent calls.
-// Passing nil selects the cryptographic random generator.
-func WithNonceGenerator(generator func() (string, error)) NonceOption {
+// withNonceGenerator sets a custom generator for tests inside package secureheaders.
+func withNonceGenerator(generator func() (string, error)) NonceOption {
 	return func(store *NonceStore) { store.generator = generator }
 }
 

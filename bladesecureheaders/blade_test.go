@@ -15,6 +15,7 @@ import (
 	"github.com/bowerbird-si/laravel-go-secure-headers"
 	"github.com/bowerbird-si/laravel-go-secure-headers/bladesecureheaders"
 	"github.com/bowerbird-si/laravel-go-secure-headers/laravelsecureheaders"
+	"github.com/bowerbird-si/laravel-go-secure-headers/secureheaderstest"
 	laravel "go.laravel.com"
 	"go.laravel.com/config"
 	"go.laravel.com/laraveltest"
@@ -76,7 +77,7 @@ func TestStandalone(t *testing.T) {
 	t.Parallel()
 	engine := goblade.NewEnvironment(bladesecureheaders.Options()...)
 	ctx := secureheaders.WithNonceStore(t.Context(), secureheaders.NewNonceStore(
-		secureheaders.WithNonceGenerator(func() (string, error) { return "+/8=", nil }),
+		secureheaderstest.NonceGenerator(t, func() (string, error) { return "+/8=", nil }),
 	))
 	data := map[string]any{"target": secureheaders.NonceTargetStyle}
 	rendered, err := engine.RenderString(`{{ csp_nonce(target) }} @cspNonce(target) @cspNonce()`, data, goblade.WithContext(ctx))

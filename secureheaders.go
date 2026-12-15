@@ -3,11 +3,10 @@
 package secureheaders
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
-	"os"
-	"strings"
 )
 
 // Version is the version of this module.
@@ -53,20 +52,18 @@ func FromFile(path string) (*SecureHeaders, error) {
 }
 
 // LoadConfigFile reads and parses a JSON configuration file bounded to 1 MiB.
+// On Unix platforms it opens with O_NONBLOCK before verifying the descriptor is
+// a regular file so a named pipe cannot block startup.
 func LoadConfigFile(path string) (Config, error) {
-	file, err := os.Open(path)
+	file, err := openRegularFile(path)
 	if err != nil {
+		var target *Error
+		if errors.As(err, &target) {
+			return Config{}, err
+		}
 		return Config{}, &Error{Kind: ErrInvalidConfig, Field: "file", Message: "could not open configuration file", Cause: err}
 	}
 	defer file.Close()
-
-	info, err := file.Stat()
-	if err != nil {
-		return Config{}, &Error{Kind: ErrInvalidConfig, Field: "file", Message: "could not stat configuration file", Cause: err}
-	}
-	if !info.Mode().IsRegular() {
-		return Config{}, &Error{Kind: ErrInvalidConfig, Field: "file", Message: "configuration path must be a regular file"}
-	}
 
 	data, err := io.ReadAll(io.LimitReader(file, maxConfigBytes+1))
 	if err != nil {
@@ -179,7 +176,7 @@ func (s *SecureHeaders) Apply(h http.Header, store *NonceStore) error {
 
 func deleteHeader(h http.Header, name string) {
 	for key := range h {
-		if strings.EqualFold(key, name) {
+		if asciiEqualFold(key, name) {
 			delete(h, key)
 		}
 	}
@@ -187,9 +184,30 @@ func deleteHeader(h http.Header, name string) {
 
 func hasHeaderValues(h http.Header, name string) bool {
 	for key, values := range h {
-		if len(values) != 0 && strings.EqualFold(key, name) {
+		if len(values) != 0 && asciiEqualFold(key, name) {
 			return true
 		}
 	}
 	return false
+}
+
+// asciiEqualFold compares two HTTP header names using ASCII case folding only,
+// so non-ASCII Unicode fold equivalents cannot suppress a real security header.
+func asciiEqualFold(a, b string) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := 0; i < len(a); i++ {
+		ca, cb := a[i], b[i]
+		if ca >= 'A' && ca <= 'Z' {
+			ca += 'a' - 'A'
+		}
+		if cb >= 'A' && cb <= 'Z' {
+			cb += 'a' - 'A'
+		}
+		if ca != cb {
+			return false
+		}
+	}
+	return true
 }

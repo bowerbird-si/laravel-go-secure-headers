@@ -48,7 +48,9 @@ In Goblade views (when `bladesecureheaders.LaravelOptions()` is installed on `bl
 <script nonce="@cspNonce('script')"></script>
 ```
 
-Every nonce generated during template rendering is appended to `script-src` or `style-src` in the response's `Content-Security-Policy` header before the response is sent.
+Every nonce generated during template rendering is appended to `script-src` or `style-src` in `Content-Security-Policy` (or `Content-Security-Policy-Report-Only` when `ReportOnly` is enabled), provided `CSP.Enable` is `true`, the target directive does not have `None: true`, and the handler has not already set its own CSP header while `OverwriteExisting` is `false`.
+
+For deterministic tests outside Laravel, use `secureheaderstest.NonceGenerator(t, fn)` (which requires a `testing.TB` inside `go test`). Production code always uses `crypto/rand`. Static `CSPDirective.Nonces` values configured in a policy remain constant across responses; use per-request nonces for inline scripts and styles.
 
 ## Removing or clearing nonces
 

@@ -223,6 +223,26 @@ func DefaultConfig() Config {
 	return cfg
 }
 
+// SetDirective replaces an existing Permissions-Policy directive with the same
+// Name in place, or appends directive if not already present.
+func (c *PermissionsPolicyConfig) SetDirective(directive PermissionsDirective) {
+	if idx := slices.IndexFunc(c.Directives, func(d PermissionsDirective) bool { return d.Name == directive.Name }); idx >= 0 {
+		c.Directives[idx] = directive
+		return
+	}
+	c.Directives = append(c.Directives, directive)
+}
+
+// SetDirective replaces an existing CSP directive with the same Name in place,
+// or appends directive if not already present.
+func (c *CSPConfig) SetDirective(directive CSPDirective) {
+	if idx := slices.IndexFunc(c.Directives, func(d CSPDirective) bool { return d.Name == directive.Name }); idx >= 0 {
+		c.Directives[idx] = directive
+		return
+	}
+	c.Directives = append(c.Directives, directive)
+}
+
 // Clone returns a deep copy that can be changed independently of c.
 func (c Config) Clone() Config {
 	c.Reporting = slices.Clone(c.Reporting)

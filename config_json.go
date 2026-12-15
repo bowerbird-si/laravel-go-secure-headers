@@ -364,9 +364,6 @@ func decodeCSPDirective(field jsonField) (CSPDirective, error) {
 		*list.dst = values
 	}
 	for _, hash := range hashes {
-		if !supportedHash(hash.name) {
-			continue
-		}
 		values, err := hashes.strings(path+".hashes", hash.name)
 		if err != nil {
 			return d, err

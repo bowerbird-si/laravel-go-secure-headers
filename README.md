@@ -46,7 +46,7 @@ Follows [bepsvpt/secure-headers](https://github.com/bepsvpt/secure-headers) 9.1.
 
 | Parity level | Abilities | Covered | Diverged | Planned | PHP fixtures | Last verified |
 | --- | --- | --- | --- | --- | --- | --- |
-| full | 43 | 38 | 5 | 0 | 78 | 2026-12-15 |
+| full | 43 | 33 | 10 | 0 | 78 | 2026-12-15 |
 
 Every ability is listed in [`parity.toml`](https://github.com/bowerbird-si/laravel-go-secure-headers/blob/main/parity.toml), with the tests that cover it or the reason it differs.
 <!-- /kit:parity -->
@@ -54,11 +54,13 @@ Every ability is listed in [`parity.toml`](https://github.com/bowerbird-si/larav
 ## Differences from PHP
 
 - **No global `send()` (`headers.send`):** Go HTTP servers have no process-global PHP `header()` SAPI; apply headers with `SecureHeaders.Apply`, `SecureHeaders.Middleware`, or `laravelsecureheaders.Middleware`.
-- **`X-XSS-Protection: 0` (`header.x_xss_protection`):** Configuring `XXSSProtection: "0"` emits `X-XSS-Protection: 0` (only empty strings omit a header), whereas PHP's `array_filter()` drops `"0"` as falsy.
+- **`"0"` values and `X-XSS-Protection: 0` (`header.x_xss_protection`):** Only empty strings omit headers or tokens; `"0"` is emitted verbatim (for example, `X-XSS-Protection: 0`), whereas PHP's `array_filter()` drops `"0"` as falsy.
+- **Fail-closed CSP hashes and nonces (`csp.hashes`, `csp.nonces`):** Unsupported hash algorithms and malformed non-empty base64 hashes or configured nonces return `ErrInvalidHash` or `ErrInvalidNonce` instead of being silently dropped. Configured directive nonces are retained alongside request-generated nonces.
 - **HSTS preload rules (`hsts.policy`):** Enabling `HSTS.Preload` requires `IncludeSubDomains: true` and `MaxAge >= 31536000` per `hstspreload.org`, returning `ErrInvalidHSTSPreload` otherwise.
-- **Typed Go and env configuration (`provider.publish_config`):** Laravel for Go configures `laravelsecureheaders.Config` through `SECURE_HEADERS_*` environment variables, bounded JSON files (`SECURE_HEADERS_CONFIG_FILE`), or Go callbacks instead of `vendor:publish`.
-- **No Lumen bootstrap (`provider.lumen_support`):** Laravel for Go has no separate Lumen framework; `laravelsecureheaders.New()` registers directly in `laravel.Options.Packages`.
-- **Middleware defaults and nonces:** Middleware preserves application-set headers by default (`OverwriteExisting: false`), strips `Server` and `X-Powered-By` when their configured values are empty, uses request-scoped 128-bit `crypto/rand` nonces, and rejects control characters or delimiter injection in configuration.
+- **Typed NEL schema (`nel.policy`):** NEL serializes all five snake_case fields with preserved zero fractions (`0.0`, `1.0`), fills defaults for sparse JSON inputs, validates ranges and UTF-8, and omits NEL only when `report-to` is `""`.
+- **Middleware defaults (`middleware.apply_headers`):** Middleware preserves application-set headers by default (`OverwriteExisting: false`) instead of overwriting them, and strips `Server` and `X-Powered-By` when their configured values are empty and removal flags are enabled.
+- **Explicit registration and typed config (`provider.register_and_boot`, `provider.publish_config`, `provider.lumen_support`):** Go has no Composer auto-discovery, `vendor:publish`, or separate Lumen runtime; register `laravelsecureheaders.New()` in `laravel.Options.Packages` and configure via `SECURE_HEADERS_*` env vars, bounded JSON files, or Go callbacks.
+- **Strict validation and 128-bit request-scoped nonces:** Validation rejects control bytes, non-ASCII or delimiter-bearing CSP tokens, duplicate CSP or Permissions-Policy directives, and malformed reporting keys or URLs. Production nonces use 16 bytes from `crypto/rand` in a per-request `context.Context` store.
 
 ## Installation and configuration
 
@@ -79,7 +81,7 @@ Register `laravelsecureheaders.New()` in `laravel.Options.Packages` (and `blades
 <!-- /kit:compatibility -->
 
 <!-- kit:counts -->
-51 tests · 78 PHP fixtures · 4 fuzz targets (counted by `kit readme`)
+58 tests · 78 PHP fixtures · 4 fuzz targets (counted by `kit readme`)
 <!-- /kit:counts -->
 
 <!-- kit:related -->

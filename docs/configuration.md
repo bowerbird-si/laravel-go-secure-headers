@@ -101,10 +101,12 @@ Booleans accept `true`, `false`, `1`, `0`, `on`, `off`, `yes`, or `no` (case-ins
 
 `secureheaders.Error` wraps one of these sentinel errors for `errors.Is` matching:
 
-- `secureheaders.ErrInvalidConfig` — invalid policy, malformed token, or missing/non-regular config file.
+- `secureheaders.ErrInvalidConfig` — invalid policy, non-ASCII or delimiter-bearing CSP token, duplicate directive, invalid structured-field key, or missing/non-regular config file.
 - `secureheaders.ErrHeaderInjection` — ASCII control character (`< 0x20` or `0x7f`) found in any header or config field.
 - `secureheaders.ErrInvalidHSTSPreload` — `HSTS.Preload` enabled without `IncludeSubDomains` or with `MaxAge < 31536000`.
-- `secureheaders.ErrInvalidNonce` — invalid nonce target, invalid base64, missing request store, or per-target nonce limit reached.
-- `secureheaders.ErrInvalidHash` — invalid hash configuration.
-- `secureheaders.ErrInvalidURL` — invalid reporting endpoint URL.
+- `secureheaders.ErrInvalidNonce` — invalid nonce target, malformed non-empty base64 configured nonce, missing request store, or per-target nonce limit reached.
+- `secureheaders.ErrInvalidHash` — unsupported CSP hash algorithm (only `sha256`, `sha384`, `sha512`) or malformed non-empty base64 hash value.
+- `secureheaders.ErrInvalidURL` — invalid `Reporting-Endpoints` URL.
 - `secureheaders.ErrInvalidJSON` — malformed JSON, non-UTF-8 input, trailing tokens, nesting beyond 32 levels, or payload over 1 MiB.
+
+Notes on filtering vs rejection: invalid `Permissions-Policy` origins and invalid `Expect-CT` `report-uri` values that contain no control characters are omitted during header serialization (matching PHP `FILTER_VALIDATE_URL`); any control character still fails construction with `ErrHeaderInjection`. Use `cfg.CSP.SetDirective(...)` or `cfg.PermissionsPolicy.SetDirective(...)` when replacing an existing directive on `DefaultConfig()` to avoid duplicate directive errors.

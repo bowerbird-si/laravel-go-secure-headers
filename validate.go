@@ -22,10 +22,15 @@ func (c Config) Validate() error {
 	if err := c.CSP.validate(); err != nil {
 		return err
 	}
+	seenPermissions := make(map[string]struct{}, len(c.PermissionsPolicy.Directives))
 	for _, directive := range c.PermissionsPolicy.Directives {
 		if err := validateKey("permissions-policy", directive.Name); err != nil {
 			return err
 		}
+		if _, dup := seenPermissions[directive.Name]; dup {
+			return &Error{Kind: ErrInvalidConfig, Field: "permissions-policy", Message: "duplicate directive " + directive.Name}
+		}
+		seenPermissions[directive.Name] = struct{}{}
 		if err := validateValues("permissions-policy.origins", directive.Origins); err != nil {
 			return err
 		}
@@ -70,10 +75,15 @@ func (c CSPConfig) validate() error {
 			return err
 		}
 	}
+	seenDirectives := make(map[string]struct{}, len(c.Directives))
 	for _, directive := range c.Directives {
 		if err := directive.validate(); err != nil {
 			return err
 		}
+		if _, dup := seenDirectives[directive.Name]; dup {
+			return &Error{Kind: ErrInvalidConfig, Field: "csp.directive", Message: "duplicate directive " + directive.Name}
+		}
+		seenDirectives[directive.Name] = struct{}{}
 	}
 	return nil
 }
@@ -100,11 +110,27 @@ func (d CSPDirective) validate() error {
 		if err := validateHeaderValue("csp.hashes.algorithm", hash.Algorithm); err != nil {
 			return err
 		}
-		if err := validateValues("csp.hashes", hash.Values); err != nil {
-			return err
+		if !supportedHash(hash.Algorithm) {
+			return &Error{Kind: ErrInvalidHash, Field: "csp.hashes.algorithm", Message: "unsupported hash algorithm"}
+		}
+		for _, value := range hash.Values {
+			if err := validateHeaderValue("csp.hashes", value); err != nil {
+				return err
+			}
+			if !validBase64(strings.Trim(value, " ")) {
+				return &Error{Kind: ErrInvalidHash, Field: "csp.hashes", Message: "expected non-empty standard base64"}
+			}
 		}
 	}
-	return validateValues("csp.nonces", d.Nonces)
+	for _, value := range d.Nonces {
+		if err := validateHeaderValue("csp.nonces", value); err != nil {
+			return err
+		}
+		if !validBase64(strings.Trim(value, " ")) {
+			return &Error{Kind: ErrInvalidNonce, Field: "csp.nonces", Message: "expected non-empty standard base64"}
+		}
+	}
+	return nil
 }
 
 func (c NELConfig) validate() error {
@@ -153,8 +179,11 @@ func validateCSPToken(field, value string) error {
 	if err := validateHeaderValue(field, value); err != nil {
 		return err
 	}
-	if !utf8.ValidString(value) || strings.ContainsAny(value, ";,'\"") || strings.ContainsFunc(value, unicode.IsSpace) {
-		return &Error{Kind: ErrInvalidConfig, Field: field, Message: "invalid CSP token"}
+	for i := 0; i < len(value); i++ {
+		b := value[i]
+		if b <= ' ' || b >= 0x7f || b == ';' || b == ',' || b == '\'' || b == '"' {
+			return &Error{Kind: ErrInvalidConfig, Field: field, Message: "invalid CSP token"}
+		}
 	}
 	return nil
 }

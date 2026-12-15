@@ -338,6 +338,36 @@ func TestConformanceCSP(t *testing.T) {
 				t.Fatalf("unmarshal expected: %v", err)
 			}
 			policy, err := FromJSON(wrapSectionJSON(t, "csp", tc.Config, true))
+			switch tc.ID {
+			case "csp-hashes-valid-and-invalid":
+				// Deliberate security divergence: reject unsupported algorithms and malformed base64 hashes instead of silently dropping them.
+				if !errors.Is(err, ErrInvalidHash) {
+					t.Fatalf("err = %v, want ErrInvalidHash", err)
+				}
+				validJSON := []byte(`{"csp":{"enable":true,"script-src":{"self":true,"hashes":{"sha256":["eAhF1Kdccp0BTXM6nMW7SYBdV0c3fZwzcC177TQ692g="],"sha384":["  oqVuAfXRKap7fdgcCY5uykM6+R9GqQ8K/uxy9rx7HNQlGYl1kPzQho1wx4JwY8wC  "],"sha512":["z4PhNX7vuL3xVChQ1m2AB9Yg5AULVxXcg/SpIdNs6c5H0NE8XYXysP+DGNKHfuwvY7kxvUdBeoGlODJ6+SfaPg=="]}}}}`)
+				validPolicy, err := FromJSON(validJSON)
+				if err != nil {
+					t.Fatalf("valid hashes FromJSON failed: %v", err)
+				}
+				if got := validPolicy.HeaderMap()["Content-Security-Policy"]; got != want {
+					t.Fatalf("valid hashes CSP =\n%q\nwant:\n%q", got, want)
+				}
+				return
+			case "csp-nonces-valid-and-invalid":
+				// Deliberate security divergence: reject malformed configured base64 nonces instead of silently dropping them.
+				if !errors.Is(err, ErrInvalidNonce) {
+					t.Fatalf("err = %v, want ErrInvalidNonce", err)
+				}
+				validJSON := []byte(`{"csp":{"enable":true,"script-src":{"nonces":["Mzk3Nzg4MTcwMiw2MjQ3MTQ3OTk=","  oYvCFuvmnmawgMYMpObFBw  ","JTDEJ1tJpkGVoRUcTBE9s6EbWk0sVDYtLrZ909/1KRzJcxGE"]}}}`)
+				validPolicy, err := FromJSON(validJSON)
+				if err != nil {
+					t.Fatalf("valid nonces FromJSON failed: %v", err)
+				}
+				if got := validPolicy.HeaderMap()["Content-Security-Policy"]; got != want {
+					t.Fatalf("valid nonces CSP =\n%q\nwant:\n%q", got, want)
+				}
+				return
+			}
 			if err != nil {
 				t.Fatalf("FromJSON failed: %v", err)
 			}

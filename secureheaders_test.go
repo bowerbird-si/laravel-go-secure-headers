@@ -315,7 +315,7 @@ func TestHeaderInjection(t *testing.T) {
 			c.CSP.Directives = []CSPDirective{{Name: "default-src", Nonces: []string{v}}}
 		}},
 		{"csp hash", func(c *Config, v string) {
-			c.CSP.Directives = []CSPDirective{{Name: "default-src", Hashes: []CSPHashGroup{{"sha777", []string{v}}}}}
+			c.CSP.Directives = []CSPDirective{{Name: "default-src", Hashes: []CSPHashGroup{{"sha256", []string{v}}}}}
 		}},
 		{"csp hash algorithm", func(c *Config, v string) {
 			c.CSP.Directives = []CSPDirective{{Name: "default-src", Hashes: []CSPHashGroup{{v, nil}}}}

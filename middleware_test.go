@@ -51,7 +51,7 @@ func TestMiddlewareCommitPaths(t *testing.T) {
 						t.Fatal(err)
 					}
 				}
-			}), WithNonceGenerator(func() (string, error) { return "YWJj", nil }))
+			}), withNonceGenerator(func() (string, error) { return "YWJj", nil }))
 			handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "https://example.test", nil))
 			response := rec.Result()
 			defer response.Body.Close()
@@ -116,7 +116,7 @@ func TestMiddlewareEarlyHints(t *testing.T) {
 			t.Fatal(err)
 		}
 		w.WriteHeader(http.StatusOK)
-	}), WithNonceGenerator(func() (string, error) { return "YWJj", nil }))
+	}), withNonceGenerator(func() (string, error) { return "YWJj", nil }))
 	handler.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "https://example.test", nil))
 	if w.hints.Get("Link") == "" || w.hints.Get("Content-Security-Policy") != "" ||
 		w.Header().Get("Content-Security-Policy") != "script-src 'nonce-YWJj'" {
@@ -136,7 +136,7 @@ func TestMiddlewareUnsupportedFlush(t *testing.T) {
 			t.Fatal(err)
 		}
 		w.WriteHeader(http.StatusOK)
-	}), WithNonceGenerator(func() (string, error) { return "YWJj", nil }))
+	}), withNonceGenerator(func() (string, error) { return "YWJj", nil }))
 	handler.ServeHTTP(basicWriter{rec}, httptest.NewRequest(http.MethodGet, "https://example.test", nil))
 	if csp := rec.Header().Get("Content-Security-Policy"); csp != "script-src 'nonce-YWJj'" {
 		t.Errorf("CSP = %q", csp)

@@ -138,8 +138,8 @@ func TestContentSecurityPolicyBuilder(t *testing.T) {
 		{"report to", `"report-to":"csp-report"`, "report-to csp-report"},
 		{"none priority", `"frame-ancestors":{"none":true,"self":true,"allow":["https://example.test"]}`, "frame-ancestors 'none'"},
 		{"schemes", `"img-src":{"schemes":["https","blob:"," data ","A+1-."]}`, "img-src https: blob: data: A+1-.:"},
-		{"nonces", `"img-src":{"nonces":["invalid-nonce?","Q Q==","QR==","QQ=","","Q","QQ===","QQ_","QQ==","YWI","////"]}`, "img-src 'nonce-QQ==' 'nonce-YWI' 'nonce-////'"},
-		{"hashes", `"font-src":{"self":true,"hashes":{"sha777":["YWJj"],"sha512":["YWJj"],"sha256":["invalid-hash","YWI="],"sha384":["YWI"]}},"img-src":{"self":true}`,
+		{"nonces", `"img-src":{"nonces":["QQ==","YWI","////"]}`, "img-src 'nonce-QQ==' 'nonce-YWI' 'nonce-////'"},
+		{"hashes", `"font-src":{"self":true,"hashes":{"sha512":["YWJj"],"sha256":["YWI="],"sha384":["YWI"]}},"img-src":{"self":true}`,
 			"font-src 'self' 'sha512-YWJj' 'sha256-YWI=' 'sha384-YWI'; img-src 'self'"},
 		{"all keywords", `"script-src":{"unsafe-allow-redirects":true,"strict-dynamic":true,"unsafe-hashes":true,
 			"self":true,"wasm-unsafe-eval":true,"unsafe-inline":true,"report-sample":true,"unsafe-eval":true}`,
@@ -165,6 +165,7 @@ func TestCSPTokenRejection(t *testing.T) {
 	for _, token := range []string{
 		"example.test;script-src", "example.test,script-src", "example.test evil.example.test",
 		"example.test\u2003example.test", "'unsafe-inline'", `"example.test"`,
+		"https://b\u00fccher.example.com", "policy-\u00e9", "https://\u4f8b\u3048.example.test",
 	} {
 		cfgs := []CSPConfig{
 			{Directives: []CSPDirective{{Name: "default-src", Allow: []string{token}}}},

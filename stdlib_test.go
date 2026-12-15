@@ -41,7 +41,7 @@ func TestRootPackageUsesStdlibOnly(t *testing.T) {
 		checked++
 		for _, imp := range file.Imports {
 			path, err := strconv.Unquote(imp.Path.Value)
-			if err != nil || !standard[path] {
+			if err != nil || (!standard[path] && path != "github.com/bowerbird-si/laravel-go-secure-headers/internal/noncehook") {
 				t.Errorf("%s imports %s outside the standard library", name, imp.Path.Value)
 			}
 		}
@@ -58,7 +58,10 @@ func TestRootPackageUsesStdlibOnly(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := strings.TrimSpace(string(data)); got != "github.com/bowerbird-si/laravel-go-secure-headers" {
-		t.Errorf("unexpected non-standard packages: %s", got)
+	for _, pkg := range strings.Fields(string(data)) {
+		if pkg != "github.com/bowerbird-si/laravel-go-secure-headers" &&
+			pkg != "github.com/bowerbird-si/laravel-go-secure-headers/internal/noncehook" {
+			t.Errorf("unexpected non-standard package: %s", pkg)
+		}
 	}
 }

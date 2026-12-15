@@ -7,6 +7,7 @@ import (
 	"sync/atomic"
 
 	"github.com/bowerbird-si/laravel-go-secure-headers"
+	"github.com/bowerbird-si/laravel-go-secure-headers/internal/noncehook"
 	"go.laravel.com/web"
 )
 
@@ -19,7 +20,15 @@ type Middleware struct {
 	Policy *secureheaders.SecureHeaders
 }
 
-type overrideKey struct{}
+type requestStateKey struct{}
+
+// requestState tracks the request-local nonce store and route-level override
+// created by the outermost Laravel Middleware invocation for one HTTP request.
+type requestState struct {
+	reqID    string
+	store    *secureheaders.NonceStore
+	override atomic.Pointer[web.Response]
+}
 
 // Handle applies PHP's SecureHeadersMiddleware::handle behavior and makes
 // a request-local nonce store available while the response renders.
@@ -34,40 +43,37 @@ func (m Middleware) Handle(r *web.Request, next web.Next) *web.Response {
 		policy = svc.policy
 	}
 
-	store, ok := secureheaders.NonceStoreFrom(ctx)
-	if !ok {
+	reqID := r.ID()
+	state, ok := ctx.Value(requestStateKey{}).(*requestState)
+	if !ok || state == nil || state.reqID != reqID {
 		var options []secureheaders.NonceOption
 		if svc != nil {
-			options = []secureheaders.NonceOption{
-				secureheaders.WithMaxNonces(svc.config.MaxNonces),
-				secureheaders.WithNonceGenerator(svc.config.NonceGenerator),
+			options = append(options, secureheaders.WithMaxNonces(svc.config.MaxNonces))
+			if svc.config.NonceGenerator != nil {
+				options = append(options, noncehook.Register(svc.config.NonceGenerator).(secureheaders.NonceOption))
 			}
 		}
-		store = secureheaders.NewNonceStore(options...)
+		store := secureheaders.NewNonceStore(options...)
+		state = &requestState{reqID: reqID, store: store}
 		ctx = secureheaders.WithNonceStore(ctx, store)
+		ctx = context.WithValue(ctx, requestStateKey{}, state)
 		r = r.WithContext(ctx)
-	}
-
-	override, ok := ctx.Value(overrideKey{}).(*atomic.Pointer[web.Response])
-	if !ok {
-		override = new(atomic.Pointer[web.Response])
-		r = r.WithContext(context.WithValue(ctx, overrideKey{}, override))
 	}
 
 	res := next(r)
 	// Track the response itself so middleware that replaces the response still
 	// gets the enclosing policy applied to its replacement.
-	if override.Load() == res {
+	if state.override.Load() == res {
 		return res
 	}
 	if res.Header == nil {
 		res.Header = make(http.Header)
 	}
-	if err := policy.Apply(res.Header, store); err != nil {
+	if err := policy.Apply(res.Header, state.store); err != nil {
 		return web.Fail(err)
 	}
 	if m.Policy != nil {
-		override.Store(res)
+		state.override.Store(res)
 	}
 	return res
 }

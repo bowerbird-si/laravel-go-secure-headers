@@ -55,16 +55,18 @@ laravelsecureheaders.New(func(cfg *laravelsecureheaders.Config) {
 
 ## Deliberate differences from PHP
 
-Each item below matches a `diverged` row in `parity.toml` or a Go-specific middleware default:
+Each item below matches a `diverged` row in `parity.toml` or a Go-specific validation rule:
 
 1. **`SecureHeaders::send()` (`headers.send`):** Go has no process-global `header()` SAPI. Apply headers to an HTTP response via `policy.Apply(header, store)`, `policy.Middleware(next)`, or `laravelsecureheaders.Middleware`.
-2. **`X-XSS-Protection: 0` (`header.x_xss_protection`):** Setting `XXSSProtection: "0"` emits `X-XSS-Protection: 0`. Only an empty string `""` omits a header.
-3. **HSTS preload validation (`hsts.policy`):** Enabling `HSTS.Preload` requires `HSTS.IncludeSubDomains = true` and `HSTS.MaxAge >= 31536000`. Non-compliant preload configurations return `secureheaders.ErrInvalidHSTSPreload`.
-4. **No `vendor:publish` PHP config (`provider.publish_config`):** Configure `laravelsecureheaders.Config` via `SECURE_HEADERS_*` environment variables, a JSON config file (`SECURE_HEADERS_CONFIG_FILE`), or Go callbacks in `laravelsecureheaders.New(...)`.
-5. **No Lumen bootstrap (`provider.lumen_support`):** Laravel for Go has one application model; `laravelsecureheaders.Package` registers directly in `laravel.Options.Packages`.
-6. **Preserving app-set headers:** `Apply` and the middleware preserve response headers already set by a handler unless `Config.OverwriteExisting = true`.
-7. **Server header removal:** `RemoveServerHeader` and `RemoveXPoweredBy` default to `true`, removing `Server` and `X-Powered-By` when their configured values are empty.
-8. **Request-scoped 128-bit nonces:** Nonces are isolated per request via `context.Context` rather than a process-global static array, and use 16 bytes (128 bits) from `crypto/rand`.
+2. **`"0"` values and `X-XSS-Protection: 0` (`header.x_xss_protection`):** Only an empty string `""` omits a header or source token; `"0"` is emitted verbatim (for example, `X-XSS-Protection: 0` and NEL `report-to: "0"`), whereas PHP's `array_filter()` / `empty()` drops `"0"` as falsy.
+3. **Fail-closed CSP hashes and nonces (`csp.hashes`, `csp.nonces`):** Unsupported hash algorithms and malformed non-empty base64 hashes or configured nonces fail construction with `ErrInvalidHash` or `ErrInvalidNonce` instead of being silently dropped. Configured `script-src` / `style-src` nonces are retained alongside request-generated nonces.
+4. **HSTS preload validation (`hsts.policy`):** Enabling `HSTS.Preload` requires `HSTS.IncludeSubDomains = true` and `HSTS.MaxAge >= 31536000`. Non-compliant preload configurations return `secureheaders.ErrInvalidHSTSPreload`.
+5. **Typed NEL schema (`nel.policy`):** NEL serializes the full five-key snake_case JSON object with preserved zero fractions (`0.0`, `1.0`), applies defaults to sparse JSON inputs, validates ranges and UTF-8, and omits NEL only when `report-to` is `""`.
+6. **Middleware precedence and server header removal (`middleware.apply_headers`):** `Apply` and the middleware preserve application-set response headers by default (`OverwriteExisting = false`) instead of overwriting them, and strip `Server` and `X-Powered-By` when their configured values are empty and removal flags are enabled.
+7. **Explicit package registration (`provider.register_and_boot`):** Go has no Composer package auto-discovery; register `laravelsecureheaders.New()` in `laravel.Options.Packages`, which replaces `middleware.SecurityHeaders{}` in-place on the global stack by default.
+8. **No `vendor:publish` PHP config (`provider.publish_config`):** Configure `laravelsecureheaders.Config` via `SECURE_HEADERS_*` environment variables, a bounded JSON config file (`SECURE_HEADERS_CONFIG_FILE`), or Go callbacks in `laravelsecureheaders.New(...)`.
+9. **No Lumen bootstrap (`provider.lumen_support`):** Laravel for Go has one application model; `laravelsecureheaders.Package` registers directly in `laravel.Options.Packages`.
+10. **Strict config validation and 128-bit request-scoped nonces:** Validation rejects ASCII control bytes, non-ASCII or delimiter-bearing CSP tokens, duplicate CSP or Permissions-Policy directives, and malformed structured-field keys or reporting URLs. Request nonces use 16 bytes (128 bits) from `crypto/rand` in a per-request `context.Context` store.
 
 ## Migration traps
 

@@ -2,7 +2,7 @@
 
 Go port of [`bepsvpt/secure-headers`](https://github.com/bepsvpt/secure-headers): HTTP security headers, CSP, HSTS, Permissions-Policy, and middleware for Go and Laravel for Go.
 
-It serializes HTTP security headers from typed Go structs or PHP-shaped JSON configuration, ships a stdlib-only core package (`secureheaders`) with `net/http` middleware, integrates with Laravel for Go (`laravelsecureheaders`), and exposes per-request CSP nonces to Goblade and `html/template` views (`bladesecureheaders`).
+It serializes HTTP security headers from typed Go structs or PHP-shaped JSON configuration, ships a stdlib-only core package (`secureheaders`) with `net/http` middleware, integrates with Laravel for Go and native `html/template` views (`laravelsecureheaders`), and exposes per-request CSP nonces (`csp_nonce()` and `@cspNonce`) to Goblade templates (`bladesecureheaders`).
 
 | If you want to… | Read |
 | --- | --- |

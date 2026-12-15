@@ -55,8 +55,16 @@ func (p *Package) Register(app *laravel.Registrar) error {
 
 	if cfg.AttachGlobal {
 		app.Middleware(func(m *laravel.Middleware) {
-			m.Global.Remove(middleware.SecurityHeaders{})
-			m.Global.Append(Middleware{})
+			replaced := false
+			for i, existing := range m.Global {
+				if _, ok := existing.(middleware.SecurityHeaders); ok {
+					m.Global[i] = Middleware{}
+					replaced = true
+				}
+			}
+			if !replaced {
+				m.Global.Prepend(Middleware{})
+			}
 		})
 	}
 	app.ViewFuncs(func(ctx context.Context) template.FuncMap {

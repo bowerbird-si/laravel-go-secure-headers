@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 
 	"github.com/bowerbird-si/laravel-go-secure-headers"
 )
@@ -33,23 +34,24 @@ func ExampleSecureHeaders_Middleware() {
 	if err != nil {
 		panic(err)
 	}
+	var generated string
 	handler := policy.Middleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		nonce, err := secureheaders.Nonce(r.Context())
 		if err != nil {
 			w.WriteHeader(http.StatusInternalServerError)
 			return
 		}
+		generated = nonce
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		fmt.Fprintf(w, `<script nonce="%s">console.log("example")</script>`, nonce)
-	}), secureheaders.WithNonceGenerator(func() (string, error) {
-		// Use a fixed value only for the example output.
-		return "YWJj", nil
 	}))
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "https://example.test", nil))
-	fmt.Println(rec.Header().Get("Content-Security-Policy"))
-	fmt.Println(rec.Body.String())
+	fmt.Println(len(generated) == 24)
+	fmt.Println(rec.Header().Get("Content-Security-Policy") == "script-src 'nonce-"+generated+"'")
+	fmt.Println(strings.Contains(rec.Body.String(), `nonce="`+generated+`"`))
 	// Output:
-	// script-src 'nonce-YWJj'
-	// <script nonce="YWJj">console.log("example")</script>
+	// true
+	// true
+	// true
 }

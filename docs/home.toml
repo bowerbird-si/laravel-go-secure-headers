@@ -12,11 +12,11 @@ text = "Import github.com/bowerbird-si/laravel-go-secure-headers in any Go servi
 
 [[feature]]
 title = "Request-scoped 128-bit CSP nonces"
-text = "Generates 16-byte crypto/rand base64 nonces per request through context.Context with csp_nonce() and @cspNonce helpers for Goblade and html/template views."
+text = "Generates 16-byte crypto/rand base64 nonces per request through context.Context, with html/template csp_nonce in laravelsecureheaders and csp_nonce() / @cspNonce in bladesecureheaders."
 
 [[feature]]
 title = "Fail-closed validation"
-text = "Rejects header control characters, CSP delimiter and quote injection, malformed structured-field keys and URLs, non-compliant HSTS preload settings, and custom nonce generators outside testing."
+text = "Rejects header control characters, non-ASCII or delimiter-bearing CSP tokens, malformed hashes and nonces, duplicate directives, invalid structured-field keys, and non-compliant HSTS preload settings."
 
 [[feature]]
 title = "Preserves app-set headers"

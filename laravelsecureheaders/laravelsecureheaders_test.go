@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"maps"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -22,6 +23,7 @@ import (
 	laravel "go.laravel.com"
 	"go.laravel.com/config"
 	"go.laravel.com/laraveltest"
+	"go.laravel.com/middleware"
 	"go.laravel.com/routing"
 	"go.laravel.com/web"
 )
@@ -409,6 +411,132 @@ func TestMiddlewareWithoutPackage(t *testing.T) {
 		t.Fatalf("expected missing policy to fail, status %d, cause %v", failed.Status, failed.Cause)
 	}
 	app.Get("/explicit").AssertOK().AssertHeader("X-Frame-Options", "deny")
+}
+
+func TestGlobalMiddlewareCoversEarlyRejections(t *testing.T) {
+	t.Parallel()
+	app, err := laravel.New(laravel.Options{
+		Env: config.NewEnv(map[string]string{
+			"APP_ENV":          "production",
+			"APP_KEY":          "base64:AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=",
+			"APP_URL":          "https://example.test",
+			"SESSION_DRIVER":   "memory",
+			"CACHE_STORE":      "memory",
+			"QUEUE_CONNECTION": "sync",
+		}),
+		Logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
+		Packages: []laravel.Package{
+			laravelsecureheaders.New(func(cfg *laravelsecureheaders.Config) {
+				cfg.Policy.XFrameOptions = "deny"
+				cfg.Policy.HSTS = secureheaders.HSTSConfig{
+					Enable:            true,
+					MaxAge:            31536000,
+					IncludeSubDomains: true,
+					Preload:           true,
+				}
+			}),
+		},
+		Middleware: func(m *laravel.Middleware, _ *config.Config) {
+			m.Global.Append(middleware.TrustHosts{Hosts: []string{"example.test"}})
+		},
+		Routes: laravel.Routes{
+			Web: func(route *routing.Router, _ *config.Config) {
+				route.Get("/", func(*web.Request) *web.Response { return web.Text("ok") })
+			},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = app.Close() }()
+
+	// Early rejection by TrustHosts must still receive configured security headers.
+	req := httptest.NewRequest(http.MethodGet, "https://untrusted.example.com/", nil)
+	rec := httptest.NewRecorder()
+	app.ServeHTTP(rec, req)
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("untrusted host status = %d, want 400", rec.Code)
+	}
+	if got := rec.Header().Get("Strict-Transport-Security"); got != "max-age=31536000; includeSubDomains; preload" {
+		t.Errorf("early rejection HSTS = %q, want preload header", got)
+	}
+	if got := rec.Header().Get("X-Frame-Options"); got != "deny" {
+		t.Errorf("early rejection X-Frame-Options = %q, want deny", got)
+	}
+
+	// Normal trusted request also receives configured security headers.
+	okReq := httptest.NewRequest(http.MethodGet, "https://example.test/", nil)
+	okRec := httptest.NewRecorder()
+	app.ServeHTTP(okRec, okReq)
+	if okRec.Code != http.StatusOK {
+		t.Fatalf("trusted host status = %d, want 200", okRec.Code)
+	}
+	if got := okRec.Header().Get("Strict-Transport-Security"); got != "max-age=31536000; includeSubDomains; preload" {
+		t.Errorf("trusted host HSTS = %q", got)
+	}
+}
+
+func TestMiddlewareDoesNotInheritBaseContextNonceStore(t *testing.T) {
+	t.Parallel()
+	app, err := laravel.New(laravel.Options{
+		Env: config.NewEnv(map[string]string{
+			"APP_ENV":          "testing",
+			"APP_KEY":          "base64:AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=",
+			"APP_URL":          "https://example.test",
+			"SESSION_DRIVER":   "memory",
+			"CACHE_STORE":      "memory",
+			"QUEUE_CONNECTION": "sync",
+		}),
+		Logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
+		Packages: []laravel.Package{
+			laravelsecureheaders.New(),
+		},
+		Routes: laravel.Routes{
+			Web: func(route *routing.Router, _ *config.Config) {
+				route.Get("/nonce", func(r *web.Request) *web.Response {
+					nonce, err := laravelsecureheaders.Nonce(r)
+					if err != nil {
+						return web.Fail(err)
+					}
+					return web.Text(nonce)
+				})
+			},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = app.Close() }()
+
+	// Seed a shared base context with a pre-existing NonceStore and nonce.
+	sharedStore := secureheaders.NewNonceStore()
+	leaked, err := sharedStore.Nonce()
+	if err != nil {
+		t.Fatal(err)
+	}
+	baseCtx := secureheaders.WithNonceStore(t.Context(), sharedStore)
+
+	run := func() (string, string) {
+		req := httptest.NewRequest(http.MethodGet, "https://example.test/nonce", nil).WithContext(baseCtx)
+		rec := httptest.NewRecorder()
+		app.ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status = %d, body = %q", rec.Code, rec.Body.String())
+		}
+		return rec.Body.String(), rec.Header().Get("Content-Security-Policy")
+	}
+
+	n1, csp1 := run()
+	n2, csp2 := run()
+	if n1 == n2 || n1 == leaked || n2 == leaked {
+		t.Fatalf("nonces were not isolated: n1=%q n2=%q leaked=%q", n1, n2, leaked)
+	}
+	if csp1 != "script-src 'nonce-"+n1+"'" {
+		t.Errorf("csp1 = %q, want only n1", csp1)
+	}
+	if csp2 != "script-src 'nonce-"+n2+"'" {
+		t.Errorf("csp2 = %q, want only n2", csp2)
+	}
 }
 
 func startupOptions(pkg *laravelsecureheaders.Package, env map[string]string) laravel.Options {

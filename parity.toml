@@ -105,6 +105,7 @@ core = true
 tests = [
   "conformance_test.go::TestConformanceHeaders",
   "testdata/conformance/fixtures/headers.json#headers-shipped-defaults",
+  "testdata/conformance/fixtures/headers.json#headers-all-disabled",
 ]
 
 [[ability]]
@@ -137,6 +138,7 @@ core = true
 tests = [
   "conformance_test.go::TestConformanceHeaders",
   "testdata/conformance/fixtures/headers.json#headers-shipped-defaults",
+  "testdata/conformance/fixtures/headers.json#headers-all-disabled",
   "testdata/conformance/fixtures/headers.json#headers-full-hardened-merge-order",
 ]
 
@@ -148,6 +150,7 @@ core = false
 tests = [
   "conformance_test.go::TestConformanceHeaders",
   "testdata/conformance/fixtures/headers.json#headers-shipped-defaults",
+  "testdata/conformance/fixtures/headers.json#headers-all-disabled",
 ]
 
 [[ability]]
@@ -183,6 +186,7 @@ core = true
 tests = [
   "conformance_test.go::TestConformanceHeaders",
   "testdata/conformance/fixtures/headers.json#headers-shipped-defaults",
+  "testdata/conformance/fixtures/headers.json#headers-all-disabled",
   "testdata/conformance/fixtures/headers.json#headers-full-hardened-merge-order",
 ]
 
@@ -284,22 +288,26 @@ tests = [
 [[ability]]
 id = "csp.hashes"
 upstream = "CSP hashes support sha256, sha384, and sha512 with base64 validation and skip unknown algorithms or invalid base64"
-status = "covered"
+status = "diverged"
 core = true
+reason = "Supports sha256, sha384, and sha512 hashes with strict standard base64 validation, failing closed with ErrInvalidHash on unsupported algorithms or malformed non-empty entries instead of silently dropping them."
 tests = [
   "conformance_test.go::TestConformanceCSP",
   "builders_test.go::TestContentSecurityPolicyBuilder",
+  "security_regressions_test.go::TestMalformedConfiguredHashesAndNoncesFailClosed",
   "testdata/conformance/fixtures/csp.json#csp-hashes-valid-and-invalid",
 ]
 
 [[ability]]
 id = "csp.nonces"
 upstream = "CSP directive nonces validate base64 and emit 'nonce-<value>'"
-status = "covered"
+status = "diverged"
 core = true
+reason = "Fails closed with ErrInvalidNonce on malformed non-empty configured base64 nonces instead of silently dropping them, and retains configured directive nonces alongside request-generated nonces."
 tests = [
   "conformance_test.go::TestConformanceCSP",
   "builders_test.go::TestContentSecurityPolicyBuilder",
+  "security_regressions_test.go::TestMalformedConfiguredHashesAndNoncesFailClosed",
   "testdata/conformance/fixtures/csp.json#csp-nonces-valid-and-invalid",
 ]
 
@@ -470,8 +478,9 @@ tests = [
 [[ability]]
 id = "nel.policy"
 upstream = "config('secure-headers.nel') -> NEL JSON header with snake_case keys and preserved zero fractions"
-status = "covered"
+status = "diverged"
 core = false
+reason = "Matches PHP's NEL JSON format and zero-fraction floats for the full config schema, using a typed schema (filling defaults for sparse JSON), strict range/UTF-8 validation, and omitting NEL only when report-to is empty (not '0')."
 tests = [
   "conformance_test.go::TestConformanceHeaders",
   "secureheaders_test.go::TestNEL",
@@ -521,21 +530,26 @@ tests = [
 [[ability]]
 id = "middleware.apply_headers"
 upstream = "SecureHeadersMiddleware runs the downstream handler, applies generated headers to the response, and preserves unrelated headers"
-status = "covered"
+status = "diverged"
 core = true
+reason = "Preserves application-set headers with the same name by default (OverwriteExisting: false) instead of overwriting them, and removes Server and X-Powered-By when their configured values are empty and removal flags are enabled."
 tests = [
   "middleware_test.go::TestMiddlewareCommitPaths",
   "laravelsecureheaders/laravelsecureheaders_test.go::TestDefaultHeadersAcrossResponseTypes",
   "laravelsecureheaders/laravelsecureheaders_test.go::TestGlobalRegistrationAndRouteOverride",
+  "laravelsecureheaders/laravelsecureheaders_test.go::TestGlobalMiddlewareCoversEarlyRejections",
+  "laravelsecureheaders/laravelsecureheaders_test.go::TestMiddlewareDoesNotInheritBaseContextNonceStore",
 ]
 
 [[ability]]
 id = "provider.register_and_boot"
 upstream = "SecureHeadersServiceProvider registers secure-headers configuration and services"
-status = "covered"
+status = "diverged"
 core = true
+reason = "Go has no Composer package auto-discovery; applications explicitly register laravelsecureheaders.New() in laravel.Options.Packages, which replaces built-in middleware.SecurityHeaders{} in-place by default."
 tests = [
   "laravelsecureheaders/laravelsecureheaders_test.go::TestGlobalRegistrationAndRouteOverride",
+  "laravelsecureheaders/laravelsecureheaders_test.go::TestGlobalMiddlewareCoversEarlyRejections",
   "laravelsecureheaders/laravelsecureheaders_test.go::TestRegistrationFailsClosed",
   "laravelsecureheaders/laravelsecureheaders_test.go::TestServiceLookupAndConfigCopies",
 ]

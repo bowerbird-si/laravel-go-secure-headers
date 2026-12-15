@@ -72,7 +72,7 @@ func TestNonceLifecycle(t *testing.T) {
 func TestNonceOptions(t *testing.T) {
 	t.Parallel()
 	const nonce = "YWJj"
-	store := NewNonceStore(WithMaxNonces(1), WithNonceGenerator(func() (string, error) { return nonce, nil }))
+	store := NewNonceStore(WithMaxNonces(1), withNonceGenerator(func() (string, error) { return nonce, nil }))
 	if value, err := store.Nonce(); value != nonce || err != nil {
 		t.Fatalf("script nonce = %q, %v", value, err)
 	}
@@ -124,7 +124,7 @@ func TestNonceOptions(t *testing.T) {
 		{"YWJj\x7f", ErrHeaderInjection},
 		{"YWJj\t", ErrHeaderInjection},
 	} {
-		s := NewNonceStore(WithNonceGenerator(func() (string, error) { return tc.value, nil }))
+		s := NewNonceStore(withNonceGenerator(func() (string, error) { return tc.value, nil }))
 		if _, err := s.Nonce(); !errors.Is(err, tc.want) {
 			t.Errorf("nonce %q: error = %v, want %v", tc.value, err, tc.want)
 		}
@@ -133,7 +133,7 @@ func TestNonceOptions(t *testing.T) {
 		}
 	}
 	cause := errors.New("generator failed")
-	failing := NewNonceStore(WithNonceGenerator(func() (string, error) { return "", cause }))
+	failing := NewNonceStore(withNonceGenerator(func() (string, error) { return "", cause }))
 	_, err := failing.Nonce()
 	if !errors.Is(err, ErrInvalidNonce) || !errors.Is(err, cause) || errors.Unwrap(err) != cause {
 		t.Errorf("generator error chain = %v", err)
@@ -142,7 +142,7 @@ func TestNonceOptions(t *testing.T) {
 
 func TestNonceCSPNonePrecedence(t *testing.T) {
 	policy := jsonPolicy(t, `{"csp":{"enable":true,"script-src":{"none":true,"self":true,"nonces":["YWJj"]}}}`)
-	store := NewNonceStore(WithNonceGenerator(func() (string, error) { return "ZGVm", nil }))
+	store := NewNonceStore(withNonceGenerator(func() (string, error) { return "ZGVm", nil }))
 	if _, err := store.Nonce(); err != nil {
 		t.Fatal(err)
 	}
