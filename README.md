@@ -54,8 +54,8 @@ Every ability is listed in [`parity.toml`](https://github.com/bowerbird-si/larav
 ## Differences from PHP
 
 - **No global `send()` (`headers.send`):** Go HTTP servers have no process-global PHP `header()` SAPI; apply headers with `SecureHeaders.Apply`, `SecureHeaders.Middleware`, or `laravelsecureheaders.Middleware`.
-- **`"0"` values and `X-XSS-Protection: 0` (`header.x_xss_protection`):** Only empty strings omit headers or tokens; `"0"` is emitted verbatim (for example, `X-XSS-Protection: 0`), whereas PHP's `array_filter()` drops `"0"` as falsy.
-- **Fail-closed CSP hashes and nonces (`csp.hashes`, `csp.nonces`):** Unsupported hash algorithms and malformed non-empty base64 hashes or configured nonces return `ErrInvalidHash` or `ErrInvalidNonce` instead of being silently dropped. Configured directive nonces are retained alongside request-generated nonces.
+- **`"0"` values and `X-XSS-Protection: 0` (`header.x_xss_protection`):** For string headers, CSP `allow` entries, and NEL `report-to`, Go omits only `""` and emits `"0"` verbatim (for example, `X-XSS-Protection: 0`), whereas PHP's `array_filter()`/`empty()` drops `"0"` as falsy.
+- **Fail-closed CSP hashes and nonces (`csp.hashes`, `csp.nonces`):** Unsupported hash algorithms and malformed base64 hash or configured nonce entries (including empty or space-only elements inside a non-empty slice) return `ErrInvalidHash` or `ErrInvalidNonce` instead of being silently dropped. Empty slices are allowed. Configured directive nonces are retained alongside request-generated nonces.
 - **HSTS preload rules (`hsts.policy`):** Enabling `HSTS.Preload` requires `IncludeSubDomains: true` and `MaxAge >= 31536000` per `hstspreload.org`, returning `ErrInvalidHSTSPreload` otherwise.
 - **Typed NEL schema (`nel.policy`):** NEL serializes all five snake_case fields with preserved zero fractions (`0.0`, `1.0`), fills defaults for sparse JSON inputs, validates ranges and UTF-8, and omits NEL only when `report-to` is `""`.
 - **Middleware defaults (`middleware.apply_headers`):** Middleware preserves application-set headers by default (`OverwriteExisting: false`) instead of overwriting them, and strips `Server` and `X-Powered-By` when their configured values are empty and removal flags are enabled.
@@ -81,7 +81,7 @@ Register `laravelsecureheaders.New()` in `laravel.Options.Packages` (and `blades
 <!-- /kit:compatibility -->
 
 <!-- kit:counts -->
-58 tests · 78 PHP fixtures · 4 fuzz targets (counted by `kit readme`)
+59 tests · 78 PHP fixtures · 4 fuzz targets (counted by `kit readme`)
 <!-- /kit:counts -->
 
 <!-- kit:related -->

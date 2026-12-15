@@ -25,7 +25,10 @@ type requestStateKey struct{}
 // requestState tracks the request-local nonce store and route-level override
 // created by the outermost Laravel Middleware invocation for one HTTP request.
 type requestState struct {
-	reqID    string
+	svc      *service
+	done     <-chan struct{}
+	isGlobal bool
+	finished atomic.Bool
 	store    *secureheaders.NonceStore
 	override atomic.Pointer[web.Response]
 }
@@ -43,9 +46,13 @@ func (m Middleware) Handle(r *web.Request, next web.Next) *web.Response {
 		policy = svc.policy
 	}
 
-	reqID := r.ID()
-	state, ok := ctx.Value(requestStateKey{}).(*requestState)
-	if !ok || state == nil || state.reqID != reqID {
+	isGlobal := r.Route().URI == ""
+	state, _ := ctx.Value(requestStateKey{}).(*requestState)
+	sameRequest := state != nil &&
+		!state.finished.Load() &&
+		state.svc == svc &&
+		(state.done == r.Done() || (!isGlobal && state.isGlobal))
+	if !sameRequest {
 		var options []secureheaders.NonceOption
 		if svc != nil {
 			options = append(options, secureheaders.WithMaxNonces(svc.config.MaxNonces))
@@ -54,7 +61,13 @@ func (m Middleware) Handle(r *web.Request, next web.Next) *web.Response {
 			}
 		}
 		store := secureheaders.NewNonceStore(options...)
-		state = &requestState{reqID: reqID, store: store}
+		state = &requestState{
+			svc:      svc,
+			done:     r.Done(),
+			isGlobal: isGlobal,
+			store:    store,
+		}
+		defer state.finished.Store(true)
 		ctx = secureheaders.WithNonceStore(ctx, store)
 		ctx = context.WithValue(ctx, requestStateKey{}, state)
 		r = r.WithContext(ctx)

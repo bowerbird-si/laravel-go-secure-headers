@@ -539,6 +539,78 @@ func TestMiddlewareDoesNotInheritBaseContextNonceStore(t *testing.T) {
 	}
 }
 
+func TestSharedCorrelationIDDoesNotShareNoncesAcrossRequests(t *testing.T) {
+	t.Parallel()
+	var app *laravel.App
+	var err error
+	app, err = laravel.New(laravel.Options{
+		Env: config.NewEnv(map[string]string{
+			"APP_ENV":          "testing",
+			"APP_KEY":          "base64:AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=",
+			"APP_URL":          "https://example.test",
+			"SESSION_DRIVER":   "memory",
+			"CACHE_STORE":      "memory",
+			"QUEUE_CONNECTION": "sync",
+		}),
+		Logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
+		Packages: []laravel.Package{
+			laravelsecureheaders.New(),
+		},
+		Routes: laravel.Routes{
+			Web: func(route *routing.Router, _ *config.Config) {
+				route.Get("/outer", func(r *web.Request) *web.Response {
+					outerNonce, err := laravelsecureheaders.Nonce(r)
+					if err != nil {
+						return web.Fail(err)
+					}
+					// Dispatch a second request inheriting r.Context() AND the same X-Request-Id.
+					innerReq := httptest.NewRequest(http.MethodGet, "https://example.test/inner", nil).WithContext(r.Context())
+					innerReq.Header.Set("X-Request-Id", r.Header.Get("X-Request-Id"))
+					innerRec := httptest.NewRecorder()
+					app.ServeHTTP(innerRec, innerReq)
+					if innerRec.Code != http.StatusOK {
+						return web.Fail(fmt.Errorf("inner status %d", innerRec.Code))
+					}
+					return web.Text(outerNonce + "|" + innerRec.Body.String() + "|" + innerRec.Header().Get("Content-Security-Policy"))
+				})
+				route.Get("/inner", func(r *web.Request) *web.Response {
+					innerNonce, err := laravelsecureheaders.Nonce(r)
+					if err != nil {
+						return web.Fail(err)
+					}
+					return web.Text(innerNonce)
+				})
+			},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = app.Close() }()
+
+	req := httptest.NewRequest(http.MethodGet, "https://example.test/outer", nil)
+	req.Header.Set("X-Request-Id", "shared-corr-id-123")
+	rec := httptest.NewRecorder()
+	app.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("outer status = %d, body = %q", rec.Code, rec.Body.String())
+	}
+	parts := strings.Split(rec.Body.String(), "|")
+	if len(parts) != 3 {
+		t.Fatalf("unexpected body %q", rec.Body.String())
+	}
+	outerNonce, innerNonce, innerCSP := parts[0], parts[1], parts[2]
+	if outerNonce == innerNonce {
+		t.Fatalf("outer and inner requests shared nonce %q", outerNonce)
+	}
+	if got := rec.Header().Get("Content-Security-Policy"); got != "script-src 'nonce-"+outerNonce+"'" {
+		t.Errorf("outer CSP = %q, want only outer nonce %q", got, outerNonce)
+	}
+	if innerCSP != "script-src 'nonce-"+innerNonce+"'" {
+		t.Errorf("inner CSP = %q, want only inner nonce %q", innerCSP, innerNonce)
+	}
+}
+
 func startupOptions(pkg *laravelsecureheaders.Package, env map[string]string) laravel.Options {
 	vars := map[string]string{
 		"APP_KEY":          "base64:AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=",

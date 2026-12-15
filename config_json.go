@@ -225,25 +225,28 @@ func (o jsonObject) decode(path string, bindings map[string]any) error {
 }
 
 func (o jsonObject) strings(path, key string) ([]string, error) {
-	data := o.get(key)
+	return decodeStringSlice(o.get(key), path+"."+key)
+}
+
+func decodeStringSlice(data json.RawMessage, field string) ([]string, error) {
 	if len(data) == 0 {
 		return nil, nil
 	}
 	if bytes.TrimSpace(data)[0] == '{' {
 		var entries jsonObject
-		if err := decodeJSON(data, path+"."+key, &entries); err != nil {
+		if err := decodeJSON(data, field, &entries); err != nil {
 			return nil, err
 		}
 		values := make([]string, len(entries))
 		for i, entry := range entries {
-			if err := decodeJSON(entry.value, path+"."+key, &values[i]); err != nil {
+			if err := decodeJSON(entry.value, field, &values[i]); err != nil {
 				return nil, err
 			}
 		}
 		return values, nil
 	}
 	var values []string
-	err := decodeJSON(data, path+"."+key, &values)
+	err := decodeJSON(data, field, &values)
 	return values, err
 }
 
@@ -364,7 +367,13 @@ func decodeCSPDirective(field jsonField) (CSPDirective, error) {
 		*list.dst = values
 	}
 	for _, hash := range hashes {
-		values, err := hashes.strings(path+".hashes", hash.name)
+		if err := validateHeaderValue("csp.hashes.algorithm", hash.name); err != nil {
+			return d, err
+		}
+		if !supportedHash(hash.name) {
+			return d, &Error{Kind: ErrInvalidHash, Field: "csp.hashes.algorithm", Message: "unsupported hash algorithm"}
+		}
+		values, err := decodeStringSlice(hash.value, path+".hashes."+hash.name)
 		if err != nil {
 			return d, err
 		}

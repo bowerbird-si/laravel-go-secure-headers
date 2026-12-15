@@ -290,7 +290,7 @@ id = "csp.hashes"
 upstream = "CSP hashes support sha256, sha384, and sha512 with base64 validation and skip unknown algorithms or invalid base64"
 status = "diverged"
 core = true
-reason = "Supports sha256, sha384, and sha512 hashes with strict standard base64 validation, failing closed with ErrInvalidHash on unsupported algorithms or malformed non-empty entries instead of silently dropping them."
+reason = "Supports sha256, sha384, and sha512 hashes with strict standard base64 validation, failing closed with ErrInvalidHash on unsupported algorithms or malformed hash entries (including empty or space-only entries) instead of silently dropping them."
 tests = [
   "conformance_test.go::TestConformanceCSP",
   "builders_test.go::TestContentSecurityPolicyBuilder",
@@ -303,7 +303,7 @@ id = "csp.nonces"
 upstream = "CSP directive nonces validate base64 and emit 'nonce-<value>'"
 status = "diverged"
 core = true
-reason = "Fails closed with ErrInvalidNonce on malformed non-empty configured base64 nonces instead of silently dropping them, and retains configured directive nonces alongside request-generated nonces."
+reason = "Fails closed with ErrInvalidNonce on malformed configured base64 nonces (including empty or space-only entries) instead of silently dropping them, and retains configured directive nonces alongside request-generated nonces."
 tests = [
   "conformance_test.go::TestConformanceCSP",
   "builders_test.go::TestContentSecurityPolicyBuilder",
