@@ -6,8 +6,7 @@
 
 Go port of [`bepsvpt/secure-headers`](https://github.com/bepsvpt/secure-headers): HTTP security headers, CSP, HSTS, Permissions-Policy, and middleware. Community package, not affiliated with Laravel.
 
-It aims to produce the same output as the PHP package on Laravel for Go, and is tested against fixtures
-that PHP itself generates.
+The standard-library core works with `net/http`. Tests exercise the pinned PHP package’s defaults and builder cases.
 
 **Status:** in development, not released yet.
 
@@ -28,12 +27,17 @@ import (
 
 // The quick start: the README shows this example, and CI runs it.
 func Example() {
-	fmt.Println(secureheaders.Version != "")
-	// Output: true
+	cfg := secureheaders.DefaultConfig()
+	policy, err := secureheaders.New(cfg)
+	if err != nil {
+		panic(err)
+	}
+	fmt.Println(policy.HeaderMap()["X-Content-Type-Options"])
+	// Output: nosniff
 }
 ```
 
-The same code is in [`example_test.go`](example_test.go); CI compiles it, and runs it when it has an `// Output:` line.
+Go runs this example and the middleware and JSON examples in [`example_test.go`](example_test.go).
 
 ## PHP parity
 
@@ -51,7 +55,10 @@ Every ability is listed in [`parity.toml`](https://github.com/bowerbird-si/larav
 
 ## Differences from PHP
 
-None yet. Every deliberate difference is listed here, with its reason.
+- The Go middleware preserves application-set security headers by default. It can remove `Server` and `X-Powered-By` when their configured values are empty.
+- CSP nonces are scoped to a request and use 128 bits of randomness. Generate them before writing the final response headers.
+- Validation rejects header control characters, malformed structured-field keys and reporting URLs, unsafe CSP tokens, and HSTS preload without subdomains or a one-year max age. Invalid configured base64 nonces and hashes are omitted after control-character validation.
+- JSON configuration accepts PHP-shaped arrays and objects. Use `DefaultConfig` to start from the shipped configuration.
 
 ## Installation and configuration
 
@@ -66,10 +73,13 @@ See the [guide](https://github.com/bowerbird-si/laravel-go-secure-headers/blob/m
 <!-- /kit:compatibility -->
 
 <!-- kit:counts -->
-2 tests · 0 PHP fixtures (counted by `kit readme`)
+28 tests · 0 PHP fixtures · 4 fuzz targets (counted by `kit readme`)
 <!-- /kit:counts -->
 
 <!-- kit:related -->
+## Related packages
+
+- [`laravel-rust-secure-headers`](https://github.com/bowerbird-si/laravel-rust-secure-headers): the Rust version of this package.
 <!-- /kit:related -->
 
 ## Contributing
