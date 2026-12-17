@@ -5,7 +5,7 @@ Install `laravel-go-secure-headers`, emit default security headers from the stdl
 ## Prerequisites
 
 - Go 1.27 or newer.
-- Optional: Laravel for Go (`go.laravel.com` v0.3.0) for `laravelsecureheaders`, and [Goblade](https://oss.bowerbird.si/goblade/) for `bladesecureheaders`.
+- Optional: Laravel for Go (`go.laravel.com` v0.4.0) for `laravelsecureheaders`, and [Goblade](https://oss.bowerbird.si/goblade/) for `bladesecureheaders`.
 
 ## Install
 
